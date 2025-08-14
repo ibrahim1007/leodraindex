@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pelacak Kegiatan Harian</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Chart.js CDN for charts -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        /* Placeholder for Leodra font import */
+        /*
+        @font-face {
+            font-family: 'Leodra';
+            src: url('path/to/your/leodra-font.woff2') format('woff2'),
+                 url('path/to/your/leodra-font.woff') format('woff');
+            font-weight: normal;
+            font-style: normal;
+        }
+        */
+
+        body {
+            font-family: 'Inter', sans-serif; /* Default fallback font */
+            background-color: #f8f8f8; /* Slightly off-white for depth */
+            color: #333;
+            padding-top: 72px; /* Add padding to body to prevent content from being hidden behind fixed header */
+        }
+        .header-transparent {
+            background-color: rgba(255, 255, 255, 0.8); /* White with 80% opacity */
+            backdrop-filter: blur(5px); /* Optional: add a blur effect for a modern look */
+        }
+        .card {
+            background-color: #ffffff;
+            border-radius: 1rem; /* More rounded corners */
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.05); /* Softer, larger shadow */
+            transition: transform 0.2s ease-in-out;
+        }
+        .card:hover {
+            transform: translateY(-5px); /* Subtle hover effect */
+        }
+        input[type="checkbox"]:checked + span {
+            text-decoration: line-through;
+            color: #9ca3af; /* Gray out completed tasks */
+        }
+        .progress-bar-container {
+            background-color: #e5e7eb;
+            border-radius: 9999px;
+            height: 0.75rem;
+            overflow: hidden;
+        }
+        .progress-bar {
+            background-color: #f59e0b; /* Amber */
+            height: 100%;
+            border-radius: 9999px;
+            transition: width 0.3s ease-in-out;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <!-- Header Section -->
+    <header class="header-transparent p-6 shadow-md fixed top-0 left-0 right-0 z-50">
+        <div class="container mx-auto flex justify-between items-center relative"> 
+            <!-- "Leodra" text with responsive font size and min-w-0 to allow shrinking -->
+            <h1 class="text-sm sm:text-base md:text-lg lg:text-xl font-light text-black min-w-0" style="font-family: 'Leodra', sans-serif;">Leodra</h1>
+            
+            <!-- Navigation section with "Pencatatan Keuangan" text -->
+            <nav class="relative flex items-center space-x-4">
+                <a href="catat.html" class="text-xs sm:text-sm lg:text-base text-gray-600 hover:text-gray-900 font-light transition duration-300">Pencatatan Keuangan</a>
+            </nav>
+        </div>
+    </header>
+
+    <!-- Main Content Area -->
+    <main class="flex-grow container mx-auto p-8 lg:p-12">
+        <div class="grid grid-cols-1 gap-8">
+
+            <!-- Task List Section -->
+            <section class="card p-8">
+                <h2 class="text-2xl font-semibold mb-6 text-gray-800">Daftar Kegiatan Hari Ini</h2>
+                <div id="taskList" class="space-y-4">
+                    <!-- Tasks will be loaded here by JavaScript -->
+                </div>
+                <div class="mt-8">
+                    <h3 class="text-xl font-semibold text-gray-800 mb-2">Progress Harian</h3>
+                    <div class="progress-bar-container">
+                        <div id="progressBar" class="progress-bar" style="width: 0%;"></div>
+                    </div>
+                    <p class="text-sm text-gray-500 mt-2">Selesaikan tugas Anda untuk melihat kemajuan!</p>
+                </div>
+            </section>
+
+            <!-- Summary and Chart Section (Moved to bottom) -->
+            <aside class="space-y-8 mt-8">
+                <!-- Completed Tasks Card -->
+                <div class="card p-8 text-center">
+                    <h2 class="text-2xl font-semibold text-gray-800 mb-4">Tugas Selesai</h2>
+                    <p id="completedTasksCount" class="text-5xl font-bold text-amber-600">0</p>
+                    <p class="text-gray-500 mt-2">dari <span id="totalTasksCount">0</span> tugas</p>
+                </div>
+
+                <!-- Line Chart Card (Daily Progress) -->
+                <div class="card p-8">
+                    <h2 class="text-2xl font-semibold text-gray-800 mb-4">Kurva Kemajuan Harian</h2>
+                    <!-- Added h-80 class to control the height of the chart container -->
+                    <div class="h-80">
+                        <canvas id="progressChart"></canvas>
+                    </div>
+                </div>
+
+                <!-- Line Chart Card (Total Progress) -->
+                <div class="card p-8">
+                    <h2 class="text-2xl font-semibold text-gray-800 mb-4">Kurva Kemajuan Total</h2>
+                    <!-- Added h-80 class to control the height of the chart container -->
+                    <div class="h-80">
+                        <canvas id="totalProgressChart"></canvas>
+                    </div>
+                </div>
+            </aside>
+        </div>
+    </main>
+
+    <!-- Footer Section (Optional) -->
+    <footer class="bg-gray-100 p-4 text-center text-gray-600 text-sm">
+        <p>&copy; 2025 Pelacak Kegiatan Harian. Semua Hak Dilindungi.</p>
+    </footer>
+
+    <script>
+        // Data kegiatan harian Anda (UPDATED)
+        const dailyActivityTemplates = [
+            { name: "Bangun", time: "04:00" },
+            { name: "Perpindahan Waktu - Pagi", time: "04:00" },
+            { name: "Sholat Tahajud", time: "04:15" },
+            { name: "Baca Buku (Pagi)", time: "04:20" },
+            { name: "Sholat Shubuh", time: "05:00" },
+            { name: "Sesi Data #1", time: "05:15" },
+            { name: "Berberes (Pagi)", time: "06:00" },
+            { name: "Perpindahan Waktu - Siang Awal", time: "08:00" },
+            { name: "Sesi Data #2", time: "08:00" },
+            { name: "Perpindahan Waktu - Siang", time: "12:00" },
+            { name: "Sholat Dzuhur", time: "12:00" },
+            { name: "Baca Buku (Siang)", time: "12:15" },
+            { name: "Sesi Data #3", time: "14:00" },
+            { name: "Perpindahan Waktu - Sore", time: "16:00" },
+            { name: "Sholat Ashar", time: "16:00" },
+            { name: "Berberes (Sore)", time: "16:00" },
+            { name: "Sholat Magrib", time: "18:15" },
+            { name: "Belajar Arkan", time: "18:15" },
+            { name: "Sholat Isya", time: "19:30" },
+            { name: "Ngaji", time: "19:30" },
+            { name: "Perpindahan Waktu - Malam", time: "20:00" },
+            { name: "Sesi Data #4", time: "20:00" },
+            { name: "Perpindahan Waktu - Tengah Malam", time: "00:00" },
+            { name: "Istirahat", time: "00:00" }
+        ];
+
+        let tasks = []; // Will store tasks with their completion status for the current day
+        let progressChart; // Chart.js instance for daily progress
+        let totalProgressChart; // Chart.js instance for total progress
+
+        let historicalDailyProgress = []; // Stores [{ date: 'YYYY-MM-DD', completedTasks: N }]
+
+        // Function to get today's date in YYYY-MM-DD format
+        function getTodayDateString() {
+            const today = new Date();
+            const year = today.getFullYear();
+            const month = String(today.getMonth() + 1).padStart(2, '0');
+            const day = String(today.getDate()).padStart(2, '0');
+            return `${year}-${month}-${day}`;
+        }
+
+        // Function to check if tasks need to be reset
+        function checkAndResetTasks() {
+            const lastResetDate = localStorage.getItem('lastResetDate');
+            const todayDate = getTodayDateString();
+            
+            // Load historical data first
+            const savedHistoricalProgress = JSON.parse(localStorage.getItem('historicalDailyProgress'));
+            if (savedHistoricalProgress) {
+                historicalDailyProgress = savedHistoricalProgress;
+            }
+
+            // If it's a new day
+            if (lastResetDate !== todayDate) {
+                // Before resetting, record the completed tasks of the *previous* day
+                if (lastResetDate && tasks.length > 0) { // Ensure there were tasks from the previous day to record
+                    const completedCountYesterday = tasks.filter(task => task.completed).length;
+                    // Check if an entry for lastResetDate already exists to avoid duplicates
+                    const existingEntryIndex = historicalDailyProgress.findIndex(entry => entry.date === lastResetDate);
+                    if (existingEntryIndex !== -1) {
+                        historicalDailyProgress[existingEntryIndex].completedTasks = completedCountYesterday;
+                    } else {
+                        historicalDailyProgress.push({ date: lastResetDate, completedTasks: completedCountYesterday });
+                    }
+                    saveHistoricalProgress();
+                    console.log(`Tugas selesai untuk ${lastResetDate} direkam ke riwayat progres.`);
+                }
+
+                // Reset tasks to uncompleted for the new day
+                tasks = dailyActivityTemplates.map(activity => ({ ...activity, completed: false }));
+                localStorage.setItem('lastResetDate', todayDate);
+                saveTasks();
+                console.log("Tugas direset untuk hari ini.");
+            } else {
+                // Load tasks from local storage if available, otherwise initialize
+                const savedTasks = JSON.parse(localStorage.getItem('dailyTasks'));
+                if (savedTasks && savedTasks.length > 0) {
+                    tasks = dailyActivityTemplates.map((activity) => {
+                        const savedTask = savedTasks.find(st => st.name === activity.name && st.time === activity.time);
+                        return { ...activity, completed: savedTask ? savedTask.completed : false };
+                    });
+                    console.log("Tugas dimuat dari penyimpanan lokal.");
+                } else {
+                    // If no saved tasks or template changed, initialize from template
+                    tasks = dailyActivityTemplates.map(activity => ({ ...activity, completed: false }));
+                    console.log("Tugas diinisialisasi dari template.");
+                }
+            }
+        }
+
+        // Function to save tasks to local storage
+        function saveTasks() {
+            localStorage.setItem('dailyTasks', JSON.stringify(tasks));
+        }
+
+        // Function to save historical progress to local storage
+        function saveHistoricalProgress() {
+            localStorage.setItem('historicalDailyProgress', JSON.stringify(historicalDailyProgress));
+        }
+
+        // Function to render tasks to the UI
+        function renderTasks() {
+            const taskListElement = document.getElementById('taskList');
+            taskListElement.innerHTML = ''; // Clear existing tasks
+
+            tasks.forEach((task, index) => {
+                const taskItem = document.createElement('div');
+                taskItem.className = 'flex items-center p-4 border-b border-gray-100 last:border-b-0';
+                taskItem.innerHTML = `
+                    <input type="checkbox" id="task-${index}" ${task.completed ? 'checked' : ''}
+                           class="form-checkbox h-5 w-5 text-amber-600 rounded-md focus:ring-amber-500 cursor-pointer">
+                    <label for="task-${index}" class="ml-4 flex-grow text-lg">
+                        <span class="${task.completed ? 'line-through text-gray-500' : 'text-gray-700'}">${task.name}</span>
+                        <span class="block text-sm text-gray-400">${task.time}</span>
+                    </label>
+                `;
+                taskListElement.appendChild(taskItem);
+
+                // Add event listener for the checkbox
+                taskItem.querySelector(`#task-${index}`).addEventListener('change', (event) => {
+                    tasks[index].completed = event.target.checked;
+                    saveTasks();
+                    updateUI();
+                });
+            });
+        }
+
+        // Function to update completed tasks count and progress bar
+        function updateCompletedCount() {
+            const completedCount = tasks.filter(task => task.completed).length;
+            const totalTasks = tasks.length;
+            document.getElementById('completedTasksCount').textContent = completedCount;
+            document.getElementById('totalTasksCount').textContent = totalTasks;
+
+            const progressBar = document.getElementById('progressBar');
+            const progressPercentage = totalTasks > 0 ? (completedCount / totalTasks) * 100 : 0;
+            progressBar.style.width = `${progressPercentage}%`;
+        }
+
+        // Function to update the daily progress line chart
+        function updateDailyChart() {
+            const labels = [];
+            const data = [];
+            let cumulativeCompleted = 0;
+
+            // Sort tasks by time to ensure chronological order for the chart
+            const sortedTasks = [...tasks].sort((a, b) => {
+                const timeA = new Date(`2000/01/01 ${a.time}`);
+                const timeB = new Date(`2000/01/01 ${b.time}`);
+                return timeA - timeB;
+            });
+
+            sortedTasks.forEach(task => {
+                labels.push(task.time);
+                if (task.completed) {
+                    cumulativeCompleted++;
+                }
+                data.push(cumulativeCompleted);
+            });
+
+            if (progressChart) {
+                progressChart.data.labels = labels;
+                progressChart.data.datasets[0].data = data;
+                progressChart.update();
+            } else {
+                const ctx = document.getElementById('progressChart').getContext('2d');
+                progressChart = new Chart(ctx, {
+                    type: 'line',
+                    data: {
+                        labels: labels,
+                        datasets: [{
+                            label: 'Tugas Selesai Kumulatif Harian',
+                            data: data,
+                            borderColor: '#f59e0b', // Amber
+                            backgroundColor: 'rgba(245, 158, 11, 0.1)',
+                            fill: true,
+                            tension: 0.3, // Smooth the line
+                            pointBackgroundColor: '#f59e0b',
+                            pointBorderColor: '#fff',
+                            pointHoverBackgroundColor: '#fff',
+                            pointHoverBorderColor: '#f59e0b',
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false, // Allows height to be controlled by parent container
+                        plugins: {
+                            legend: { display: true, position: 'top', labels: { font: { family: 'Inter' } } },
+                            tooltip: { callbacks: { label: (c) => `${c.dataset.label}: ${c.raw} tugas` }, bodyFont: { family: 'Inter' } }
+                        },
+                        scales: {
+                            x: { title: { display: true, text: 'Waktu', font: { family: 'Inter', weight: 'bold' } }, ticks: { font: { family: 'Inter' } } },
+                            y: { beginAtZero: true, title: { display: true, text: 'Jumlah Tugas', font: { family: 'Inter', weight: 'bold' } }, ticks: { stepSize: 1, font: { family: 'Inter' } } }
+                        }
+                    }
+                });
+            }
+        }
+
+        // Function to update the total progress line chart
+        function updateTotalChart() {
+            const labels = [];
+            const data = [];
+            let cumulativeTotal = 0;
+
+            // Sort historical data by date
+            const sortedHistoricalProgress = [...historicalDailyProgress].sort((a, b) => new Date(a.date) - new Date(b.date));
+
+            sortedHistoricalProgress.forEach(entry => {
+                labels.push(entry.date);
+                cumulativeTotal += entry.completedTasks;
+                data.push(cumulativeTotal);
+            });
+
+            // Add current day's progress to the total chart for visualization
+            const currentDayCompleted = tasks.filter(task => task.completed).length;
+            const todayDate = getTodayDateString();
+            
+            const lastHistoricalDate = labels[labels.length - 1];
+            if (lastHistoricalDate !== todayDate) {
+                labels.push(todayDate);
+                data.push(cumulativeTotal + currentDayCompleted);
+            } else {
+                // If it's the same day, update the last entry
+                data[data.length - 1] = cumulativeTotal - (historicalDailyProgress.find(e => e.date === todayDate)?.completedTasks || 0) + currentDayCompleted;
+            }
+
+            if (totalProgressChart) {
+                totalProgressChart.data.labels = labels;
+                totalProgressChart.data.datasets[0].data = data;
+                totalProgressChart.update();
+            } else {
+                const ctx = document.getElementById('totalProgressChart').getContext('2d');
+                totalProgressChart = new Chart(ctx, {
+                    type: 'line',
+                    data: {
+                        labels: labels,
+                        datasets: [{
+                            label: 'Tugas Selesai Kumulatif Total',
+                            data: data,
+                            borderColor: '#10b981', // Emerald green
+                            backgroundColor: 'rgba(16, 185, 129, 0.1)',
+                            fill: true,
+                            tension: 0.3, // Smooth the line
+                            pointBackgroundColor: '#10b981',
+                            pointBorderColor: '#fff',
+                            pointHoverBackgroundColor: '#fff',
+                            pointHoverBorderColor: '#10b981',
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: {
+                            legend: { display: true, position: 'top', labels: { font: { family: 'Inter' } } },
+                            tooltip: { callbacks: { label: (c) => `${c.dataset.label}: ${c.raw} tugas` }, bodyFont: { family: 'Inter' } }
+                        },
+                        scales: {
+                            x: { title: { display: true, text: 'Tanggal', font: { family: 'Inter', weight: 'bold' } }, ticks: { font: { family: 'Inter' } } },
+                            y: { beginAtZero: true, title: { display: true, text: 'Jumlah Tugas Kumulatif', font: { family: 'Inter', weight: 'bold' } }, ticks: { stepSize: 1, font: { family: 'Inter' } } }
+                        }
+                    }
+                });
+            }
+        }
+
+        // Function to update all UI elements
+        function updateUI() {
+            renderTasks();
+            updateCompletedCount();
+            updateDailyChart();
+            updateTotalChart();
+        }
+
+        // Initialize on page load
+        window.onload = () => {
+            checkAndResetTasks(); // Check and reset tasks if needed, then load
+            updateUI(); // Render initial UI
+        };
+    </script>
+</body>
+</html>
